@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>First Java CRUD – Customers</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f4f6fb; color: #1d2433; }
+    header { background: #0f1d3d; color: #fff; padding: 18px 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    header a { color: #b9c5e4; margin-left: 14px; }
+    main { max-width: 1000px; margin: 24px auto; padding: 0 20px; display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e3e7ef; border-radius: 12px; padding: 20px; }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    label { display: block; font-size: .85rem; color: #667085; margin: 10px 0 4px; }
+    input { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #e3e7ef; border-radius: 8px; font: inherit; }
+    button { padding: 9px 14px; border: 0; border-radius: 8px; background: #2f5bea; color: #fff; font: inherit; cursor: pointer; }
+    button.secondary { background: #eef1f7; color: #1d2433; }
+    button.danger { background: #fdecea; color: #d92d20; }
+    .row { display: flex; gap: 8px; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid #e3e7ef; font-size: .95rem; }
+    th { color: #667085; font-weight: 500; font-size: .85rem; }
+    .msg { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
+    .ok { background: #e8f6f0; color: #12805c; } .err { background: #fdecea; color: #d92d20; }
+    .search { display: flex; gap: 8px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>First Java CRUD – Customers</h1>
+    <nav><a href="/api/customers">/api/customers</a><a href="/api/info">/api/info</a><a href="/swagger-ui.html">Swagger UI</a></nav>
+  </header>
+  <main>
+    <section class="card">
+      <h2 id="form-title">Add customer</h2>
+      <form id="form">
+        <input type="hidden" id="id">
+        <label for="firstName">First name</label><input id="firstName" required maxlength="50">
+        <label for="lastName">Last name</label><input id="lastName" required maxlength="50">
+        <label for="email">Email</label><input id="email" type="email" required maxlength="100">
+        <div class="row"><button type="submit" id="submit">Add</button><button type="button" class="secondary" id="cancel" hidden>Cancel</button></div>
+      </form>
+    </section>
+    <section class="card">
+      <div id="msg" class="msg" hidden></div>
+      <form class="search" id="search"><input id="q" placeholder="Filter by name (e.g. John)"><button type="submit">Filter</button><button type="button" class="secondary" id="clear">Clear</button></form>
+      <table><thead><tr><th>ID</th><th>First name</th><th>Last name</th><th>Email</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    </section>
+  </main>
+  <script>
+    // This GUI uses the same REST API and therefore the same application data.
+    const $ = (id) => document.getElementById(id);
+    function show(text, ok) { const m = $('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); m.hidden = false; }
+    async function api(path, options = {}) {
+      const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+      if (res.status === 204) return null;
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.fieldErrors ? Object.values(body.fieldErrors).join(', ') : body.message);
+      return body;
+    }
+    async function load() {
+      const q = $('q').value.trim();
+      const customers = await api('/api/customers' + (q ? '?name=' + encodeURIComponent(q) : ''));
+      $('rows').replaceChildren(...customers.map((c) => {
+        const tr = document.createElement('tr');
+        for (const v of [c.id, c.firstName, c.lastName, c.email]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); }
+        const td = document.createElement('td');
+        const edit = Object.assign(document.createElement('button'), { className: 'secondary', textContent: 'Edit', onclick: () => startEdit(c) });
+        const del = Object.assign(document.createElement('button'), { className: 'danger', textContent: 'Delete', onclick: () => remove(c) });
+        td.append(edit, ' ', del); tr.append(td); return tr;
+      }));
+    }
+    function reset() { $('form').reset(); $('id').value = ''; $('form-title').textContent = 'Add customer'; $('submit').textContent = 'Add'; $('cancel').hidden = true; }
+    function startEdit(c) { $('id').value = c.id; $('firstName').value = c.firstName; $('lastName').value = c.lastName; $('email').value = c.email; $('form-title').textContent = 'Edit customer #' + c.id; $('submit').textContent = 'Save'; $('cancel').hidden = false; }
+    async function remove(c) { if (!confirm('Delete ' + c.firstName + ' ' + c.lastName + '?')) return; try { await api('/api/customers/' + c.id, { method: 'DELETE' }); show('Customer deleted.', true); load(); } catch (e) { show(e.message); } }
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = JSON.stringify({ firstName: $('firstName').value, lastName: $('lastName').value, email: $('email').value });
+      try {
+        if ($('id').value) { await api('/api/customers/' + $('id').value, { method: 'PUT', body }); show('Customer updated.', true); }
+        else { await api('/api/customers', { method: 'POST', body }); show('Customer created.', true); }
+        reset(); load();
+      } catch (err) { show(err.message); }
+    });
+    $('cancel').addEventListener('click', reset);
+    $('search').addEventListener('submit', (e) => { e.preventDefault(); load(); });
+    $('clear').addEventListener('click', () => { $('q').value = ''; load(); });
+    load().catch((e) => show(e.message));
+  </script>
+</body>
+</html>
